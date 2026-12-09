@@ -1,0 +1,1 @@
+{"description":"Autonomous due-diligence agent for Solana tokens, grounded in CoinGecko onchain data","engines":{"node":">=20"},"license":"MIT","name":"solana-token-sentinel","scripts":{"start":"node server.mjs","test":"node --test"},"type":"module","version":"0.1.0"}
