@@ -24,8 +24,18 @@ createServer(async (req, res) => {
       const mint = url.searchParams.get("mint") || "";
       if (!isMint(mint)) return send(400, "application/json",
         JSON.stringify({ error: "Pass ?mint=<Solana mint address>" }));
-      return send(200, "application/json",
-        JSON.stringify(await analyze(mint, key), null, 2));
+      const result = await analyze(mint, key);
+      if (result.ok) {
+        // Decision log: every memo is timestamped and appended, so a later
+        // check can show exactly what changed since the last decision.
+        const { appendFile } = await import("node:fs/promises");
+        await appendFile(new URL("./decision-log.jsonl", import.meta.url),
+          JSON.stringify({ at: new Date().toISOString(), mint,
+            score: result.risk.score, grade: result.risk.grade,
+            confidence: result.risk.confidence,
+            flags: result.risk.flags.map((f) => f.flag) }) + "\n").catch(() => {});
+      }
+      return send(200, "application/json", JSON.stringify(result, null, 2));
     }
     if (url.pathname === "/api/compare") {
       const mints = (url.searchParams.get("mints") || "").split(",").filter(isMint);

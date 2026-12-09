@@ -52,6 +52,36 @@ concentration, thin liquidity, volume/liquidity mismatch, few holders, low GT
 score, and incomplete data. Every flag shows its evidence, its CoinGecko
 source, and the next human check.
 
+## What the agent decides on its own
+
+Sentinel is not a chat wrapper: memo text is generated from structured
+fields and numbers are copied from the API response, never generated. The
+agent decides which endpoints to trust when some fail, penalises unknown
+safety fields instead of treating them as safe, separates confidence from
+score, watches tokens unattended, and alerts only on material change
+(score move, liquidity halving, new flag). Every memo is appended to a
+timestamped decision log.
+
+## Calibration
+
+`calibration/CALIBRATION.md` scores 26 labeled tokens (established,
+memecoin, fresh pump.fun launches) against live data: established median
+85/100, fresh median 35/100. It also admits misses — DRIFT scores HIGH
+because its Solana DEX liquidity really is thin, whatever the protocol's
+reputation. Reproduce with `node calibration/run.mjs`.
+
+## What this score is not
+
+- Not an endorsement: LOW means fewer observed red flags, not "safe to buy".
+- Not a prediction: it is a snapshot of current onchain facts.
+- Known limits: honeypot detection has false negatives; CoinGecko coverage
+  of brand-new tokens is patchy (unknown fields lower confidence);
+  top-10 concentration can include pool vaults, treasuries, and exchange
+  wallets, which is why the flag asks for a human check instead of
+  asserting manipulation; established issuers keep mint/freeze authority
+  by design, so those deductions shrink but stay visible (USDC scores 80,
+  not 100, for exactly this reason).
+
 ## Built during the hackathon
 
 Built from scratch during the Long Tail build window (1–15 Dec 2026) by

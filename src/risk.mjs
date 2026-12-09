@@ -16,7 +16,7 @@ export function scoreToken(facts) {
     score -= points;
     flags.push({ points, flag, evidence, source, nextCheck });
   };
-  const established = (facts.holders ?? 0) > 100_000 && (facts.gtScore ?? 0) >= 70;
+  const established = (facts.holders ?? 0) > 50_000 && (facts.gtScore ?? 0) >= 60;
 
   if (facts.honeypot === true) {
     deduct(60, "Honeypot flag set", "is_honeypot = yes", "token info",
@@ -88,7 +88,11 @@ export function scoreToken(facts) {
 
   score = Math.max(0, score);
   const grade = score >= 75 ? "LOW" : score >= 55 ? "MEDIUM" : score >= 30 ? "HIGH" : "EXTREME";
-  return { score, grade, flags };
+  // Confidence is separate from score: it falls when safety fields are
+  // unknown, so a high score on thin data never reads as certainty.
+  const unknowns = flags.filter((f) => /unknown|incomplete/i.test(f.flag)).length;
+  const confidence = unknowns === 0 ? "high" : unknowns <= 2 ? "medium" : "low";
+  return { score, grade, confidence, flags };
 }
 
 function fmt(n) {
