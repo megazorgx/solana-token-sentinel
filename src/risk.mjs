@@ -1,6 +1,14 @@
 // Transparent rule-based risk score. Every deduction names its evidence, its
 // CoinGecko source, and the next human check. The score is ours, computed
 // from CoinGecko fields — it is not a CoinGecko field.
+//
+// Calibration notes from live testing (2026-12-09):
+// - Brand-new tokens often have no token-info record yet. Unknown safety
+//   fields are penalised heavily: absence of evidence is not safety, and a
+//   fresh pump.fun token must never grade LOW just because data is missing.
+// - Established issuers (e.g. USDC) keep mint/freeze authority by design.
+//   When holder count and GT score show an established token, authority and
+//   concentration deductions shrink but stay visible as flags.
 export function scoreToken(facts) {
   const flags = [];
   let score = 100;
@@ -8,30 +16,48 @@ export function scoreToken(facts) {
     score -= points;
     flags.push({ points, flag, evidence, source, nextCheck });
   };
+  const established = (facts.holders ?? 0) > 100_000 && (facts.gtScore ?? 0) >= 70;
 
   if (facts.honeypot === true) {
-    deduct(60, "Honeypot flag set", "is_honeypot = true", "token info",
+    deduct(60, "Honeypot flag set", "is_honeypot = yes", "token info",
       "Do not buy; verify sellability independently");
+  } else if (facts.honeypot == null) {
+    deduct(established ? 5 : 15, "Honeypot status unknown", "is_honeypot not reported",
+      "token info", "Verify sellability before buying");
   }
-  if (facts.mintAuthority) {
-    deduct(15, "Mint authority active", `mint authority ${short(facts.mintAuthority)}`,
-      "token info", "Check whether supply can still be inflated");
+  for (const [field, label, check] of [
+    ["mintAuthority", "Mint authority", "Check whether supply can still be inflated"],
+    ["freezeAuthority", "Freeze authority", "Check whether wallets can be frozen"],
+  ]) {
+    if (facts[field]) {
+      deduct(established ? 5 : 15, `${label} active`,
+        established ? `${label.toLowerCase()} active (established issuer pattern)`
+                    : `${label.toLowerCase()} active`,
+        "token info", check);
+    } else if (facts[field] === undefined) {
+      deduct(10, `${label} unknown`, `${label.toLowerCase()} not reported`,
+        "token info", check);
+    }
   }
-  if (facts.freezeAuthority) {
-    deduct(15, "Freeze authority active", `freeze authority ${short(facts.freezeAuthority)}`,
-      "token info", "Check whether wallets can be frozen");
-  }
-  if (facts.top10Share != null && facts.top10Share > 50) {
-    deduct(20, "Holder concentration", `top 10 holders own ${facts.top10Share.toFixed(1)}%`,
+  if (facts.top10Share == null) {
+    deduct(10, "Holder concentration unknown", "top-10 share not reported",
+      "top holders", "Inspect holder distribution before sizing");
+  } else if (facts.top10Share > 50) {
+    deduct(established ? 10 : 20, "Holder concentration",
+      `top 10 holders own ${facts.top10Share.toFixed(1)}%`,
       "top holders", "Inspect whether top wallets are pools, team, or snipers");
-  } else if (facts.top10Share != null && facts.top10Share > 30) {
-    deduct(10, "Holder concentration", `top 10 holders own ${facts.top10Share.toFixed(1)}%`,
+  } else if (facts.top10Share > 30) {
+    deduct(established ? 5 : 10, "Holder concentration",
+      `top 10 holders own ${facts.top10Share.toFixed(1)}%`,
       "top holders", "Inspect whether top wallets are pools, team, or snipers");
   }
-  if (facts.liquidityUsd != null && facts.liquidityUsd < 10000) {
+  if (facts.liquidityUsd == null) {
+    deduct(15, "Liquidity unknown", "no pool reserves reported",
+      "token + top pools", "Confirm a tradable pool exists");
+  } else if (facts.liquidityUsd < 10000) {
     deduct(20, "Thin liquidity", `top-pool reserves $${fmt(facts.liquidityUsd)}`,
       "token + top pools", "Estimate slippage for your intended size");
-  } else if (facts.liquidityUsd != null && facts.liquidityUsd < 50000) {
+  } else if (facts.liquidityUsd < 50000) {
     deduct(10, "Thin liquidity", `top-pool reserves $${fmt(facts.liquidityUsd)}`,
       "token + top pools", "Estimate slippage for your intended size");
   }
@@ -41,12 +67,18 @@ export function scoreToken(facts) {
       `24h volume is ${(facts.volume24hUsd / facts.liquidityUsd).toFixed(1)}x reserves`,
       "token + top pools", "Look for wash trading in recent trades");
   }
-  if (facts.holders != null && facts.holders < 100) {
+  if (facts.holders == null) {
+    deduct(10, "Holder count unknown", "holders not reported", "token info",
+      "Check holder growth trend before sizing");
+  } else if (facts.holders < 100) {
     deduct(10, "Few holders", `${facts.holders} holders`, "token info",
       "Check holder growth trend before sizing");
   }
-  if (facts.gtScore != null && facts.gtScore < 30) {
-    deduct(10, "Low GT score", `GT score ${facts.gtScore}`, "token info",
+  if (facts.gtScore == null) {
+    deduct(5, "GT score unknown", "gt_score not reported", "token info",
+      "Read the GT score breakdown on GeckoTerminal");
+  } else if (facts.gtScore < 30) {
+    deduct(10, "Low GT score", `GT score ${facts.gtScore.toFixed(1)}`, "token info",
       "Read the GT score breakdown on GeckoTerminal");
   }
   if (facts.missing?.length) {
@@ -55,13 +87,10 @@ export function scoreToken(facts) {
   }
 
   score = Math.max(0, score);
-  const grade = score >= 80 ? "LOW" : score >= 55 ? "MEDIUM" : score >= 30 ? "HIGH" : "EXTREME";
+  const grade = score >= 75 ? "LOW" : score >= 55 ? "MEDIUM" : score >= 30 ? "HIGH" : "EXTREME";
   return { score, grade, flags };
 }
 
-function short(addr) {
-  return addr.length > 12 ? `${addr.slice(0, 6)}…${addr.slice(-4)}` : addr;
-}
 function fmt(n) {
   return Math.round(n).toLocaleString("en-US");
 }

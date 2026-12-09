@@ -49,8 +49,10 @@ export async function analyze(mint, apiKey) {
     holders: num(i.holders?.count ?? i.holders_count),
     gtScore: num(i.gt_score),
     honeypot: i.is_honeypot === "yes" ? true : i.is_honeypot === "no" ? false : null,
-    mintAuthority: i.mint_authority === "yes" ? "active" : null,
-    freezeAuthority: i.freeze_authority === "yes" ? "active" : null,
+    mintAuthority: i.mint_authority === "yes" ? "active"
+      : i.mint_authority === "no" ? null : undefined,
+    freezeAuthority: i.freeze_authority === "yes" ? "active"
+      : i.freeze_authority === "no" ? null : undefined,
     top10Share,
     change30d,
     missing: [

@@ -25,6 +25,9 @@ API:
 
 - `GET /api/analyze?mint=<mint>` — full memo as JSON
 - `GET /api/compare?mints=<mint1>,<mint2>` — compare 2–4 mints under the same rules
+- `GET /api/watch?mint=<mint>` — add a mint to the watchlist with a risk snapshot
+- `GET /api/watch/check` — re-analyze watched mints and report alerts (score
+  move ≥10, liquidity halving, new flags) since the last snapshot
 
 ## How CoinGecko API is used
 

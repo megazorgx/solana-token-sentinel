@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
 import { analyze, isMint } from "./src/agent.mjs";
+import { loadWatchlist, saveWatchlist, diffSnapshot, snapshot } from "./src/watchlist.mjs";
 
 try {
   for (const line of (await readFile(".env", "utf8")).split("\n")) {
@@ -32,6 +33,32 @@ createServer(async (req, res) => {
         JSON.stringify({ error: "Pass ?mints=<mint1>,<mint2> (2-4 mints)" }));
       const results = await Promise.all(mints.map((m) => analyze(m, key)));
       return send(200, "application/json", JSON.stringify(results, null, 2));
+    }
+    if (url.pathname === "/api/watch") {
+      const mint = url.searchParams.get("mint") || "";
+      if (!isMint(mint)) return send(400, "application/json",
+        JSON.stringify({ error: "Pass ?mint=<Solana mint address>" }));
+      const result = await analyze(mint, key);
+      if (!result.ok) return send(200, "application/json", JSON.stringify(result));
+      const watch = await loadWatchlist();
+      watch[mint] = snapshot(result);
+      await saveWatchlist(watch);
+      return send(200, "application/json",
+        JSON.stringify({ watching: mint, snapshot: watch[mint] }, null, 2));
+    }
+    if (url.pathname === "/api/watch/check") {
+      const watch = await loadWatchlist();
+      const report = [];
+      for (const mint of Object.keys(watch)) {
+        const result = await analyze(mint, key);
+        if (!result.ok) { report.push({ mint, error: result.error }); continue; }
+        const alerts = diffSnapshot(watch[mint], result);
+        watch[mint] = snapshot(result);
+        report.push({ mint, name: result.facts.name, score: result.risk.score,
+          grade: result.risk.grade, alerts });
+      }
+      await saveWatchlist(watch);
+      return send(200, "application/json", JSON.stringify(report, null, 2));
     }
     return send(200, "text/html; charset=utf-8", PAGE);
   } catch (err) {
