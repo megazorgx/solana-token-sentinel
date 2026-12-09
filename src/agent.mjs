@@ -26,11 +26,10 @@ export async function analyze(mint, apiKey) {
     .map((p) => p.attributes)
     .sort((a, b) => num(b.reserve_in_usd) - num(a.reserve_in_usd))[0];
 
-  const holderRows = holders?.data?.attributes?.holders ?? holders?.data ?? [];
-  const top10Share = Array.isArray(holderRows) && holderRows.length
-    ? holderRows.slice(0, 10).reduce((s, h) =>
-        s + num(h.attributes?.percentage ?? h.percentage), 0)
-    : null;
+  const holderRows = holders?.data?.attributes?.holders ?? [];
+  const top10Share = holderRows.length
+    ? holderRows.slice(0, 10).reduce((s, h) => s + (num(h.percentage) ?? 0), 0)
+    : num(i.holders?.distribution_percentage?.top_10);
 
   const candles = ohlcv?.data?.attributes?.ohlcv_list ?? [];
   const closes = candles.map((c) => c[4]).filter((v) => v > 0);
@@ -44,14 +43,14 @@ export async function analyze(mint, apiKey) {
     fdvUsd: num(t.fdv_usd),
     marketCapUsd: num(t.market_cap_usd),
     volume24hUsd: num(t.volume_usd?.h24),
-    change24h: num(t.price_change_percentage?.h24),
+    change24h: num(topPool?.price_change_percentage?.h24),
     liquidityUsd: topPool ? num(topPool.reserve_in_usd) : null,
     topPoolName: topPool?.name ?? null,
     holders: num(i.holders?.count ?? i.holders_count),
     gtScore: num(i.gt_score),
-    honeypot: i.is_honeypot ?? null,
-    mintAuthority: i.mint_authority ?? null,
-    freezeAuthority: i.freeze_authority ?? null,
+    honeypot: i.is_honeypot === "yes" ? true : i.is_honeypot === "no" ? false : null,
+    mintAuthority: i.mint_authority === "yes" ? "active" : null,
+    freezeAuthority: i.freeze_authority === "yes" ? "active" : null,
     top10Share,
     change30d,
     missing: [
